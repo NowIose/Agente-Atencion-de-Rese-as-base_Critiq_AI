@@ -33,6 +33,7 @@ from api.esquemas import (
     Preprocesamiento,
     ResultadoLote,
 )
+from api.agente.rutas import crear_router
 from api.servicio import ServicioModelo, TextoSinContenido
 from db.database import (
     guardar_prediccion,
@@ -75,6 +76,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
+
+app.include_router(crear_router(servicio))
 
 RESPUESTAS_ERROR = {
     422: {"model": Error, "description": "Entrada inválida"},

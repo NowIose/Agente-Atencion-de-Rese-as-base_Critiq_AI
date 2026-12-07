@@ -6,7 +6,7 @@ El proyecto del primer parcial, **CritiqAI**, es una aplicación web que clasifi
 
 ## Caso de uso acordado
 
-**Tarea:** ayudar a un vendedor a atender una queja expresada en una reseña de producto. El agente identifica el problema descrito, consulta el clasificador de CritiqAI y propone un siguiente paso y un borrador de respuesta al cliente. La respuesta queda sujeta a revisión humana.
+**Tarea:** ayudar a un vendedor a atender una queja expresada en una reseña de producto. El agente identifica el problema descrito, consulta el clasificador de CritiqAI, registra un caso de atención y propone un siguiente paso y un borrador de respuesta al cliente. La respuesta queda sujeta a revisión humana.
 
 **Entrada mínima:** texto de la reseña. Cuando sea indispensable para dar una recomendación concreta, el agente solicita el producto afectado o las soluciones que el vendedor puede ofrecer. El nombre del cliente, el número de pedido y el tono deseado son datos opcionales.
 
@@ -15,9 +15,15 @@ El proyecto del primer parcial, **CritiqAI**, es una aplicación web que clasifi
 1. Sentimiento devuelto por el clasificador existente.
 2. Problema identificado a partir del texto de la reseña.
 3. Acción de atención sugerida, sin inventar políticas, datos del pedido ni compensaciones.
-4. Borrador de respuesta al cliente.
-5. Estado de revisión: pendiente, aprobado o devuelto para corrección.
-6. Registro de la ruta elegida, las herramientas utilizadas, sus resultados y los errores.
+4. Caso de atención guardado con identificador y estado abierto o cerrado.
+5. Borrador de respuesta al cliente y su estado de revisión: pendiente, aprobado o devuelto para corrección.
+6. Registro de la ruta elegida, las herramientas utilizadas, sus resultados, las decisiones del vendedor y los errores.
+
+Aprobar un borrador no cierra el caso ni envía la respuesta. El vendedor marca la atención como cerrada cuando corresponda. El flujo y las reglas están desarrollados en [el modelamiento funcional](docs/modelamiento_agente_atencion_quejas.md).
+
+La arquitectura acordada extiende el frontend y backend actuales: nueva vista en `frontend/`, endpoints separados en `api/agente/` y herramientas del LLM en `agente/herramientas/`. El modelo entrenado se reutiliza. El registro persistente en `db/` se incorporará después de la integración inicial; forma parte de la funcionalidad final. Véase el [diseño técnico](docs/diseno_tecnico_agente_atencion_quejas.md).
+
+El [plan de construcción](docs/plan_construccion_agente_atencion_quejas.md) contiene las fases, criterios de finalización y el estado actual del trabajo.
 
 Una reseña negativa no implica necesariamente una queja concreta. El agente debe distinguir entre una opinión negativa general y un problema atendible.
 
@@ -44,7 +50,6 @@ El LLM toma decisiones durante la ejecución; el clasificador de CritiqAI aporta
 
 - Nombre definitivo del agente y del repositorio individual.
 - Alcance exacto de las acciones comerciales que el vendedor podrá autorizar.
-- Proveedor y modelo de lenguaje que se utilizarán.
-- Ubicación definitiva del nuevo proyecto dentro de la carpeta contenedora.
+- Confirmar en la defensa el modelo de Groq configurado; el predeterminado es `openai/gpt-oss-120b`.
 
 Este documento registra la planificación acordada hasta ahora; todavía no define la implementación técnica.

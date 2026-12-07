@@ -44,13 +44,48 @@ La API lo carga y le pasa el texto tal como lo escribe el usuario, así que el
 preprocesamiento en producción es exactamente el del entrenamiento: el backend no
 reimplementa ningún paso.
 
+## Agente de atención de quejas (en construcción)
+
+El agente reutiliza este clasificador como herramienta. Las fases 1 y 2 ya
+incorporan `clasificar_resena`, el flujo con Groq y `POST /api/agente/atenciones`.
+La interfaz y el registro de casos se añadirán en las fases siguientes.
+Consulta el [plan de construcción](docs/plan_construccion_agente_atencion_quejas.md).
+
+Instala las dependencias de `requirements.txt`. Entra en la
+[consola de Groq](https://console.groq.com/keys), inicia sesión y crea una API key
+en el proyecto que usarás. Copia `.env.example` como `.env`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Reemplaza `PEGA_AQUI_TU_CLAVE` en `.env` por la clave real. La misma clave
+permite solicitar los modelos disponibles para tu cuenta; `GROQ_MODEL` selecciona
+el modelo, no una clave diferente. El backend carga `.env` al usar el agente; las
+variables del sistema tienen prioridad. En PowerShell también puedes configurarlas
+para la sesión actual:
+
+```powershell
+$env:GROQ_API_KEY = "tu_clave_de_groq"
+$env:GROQ_MODEL = "openai/gpt-oss-120b"  # opcional
+```
+
+La clave debe permanecer en el backend y no subirse al repositorio. En Docker
+Compose, el archivo `.env` de la raíz se usa para pasar `GROQ_API_KEY` y
+`GROQ_MODEL` como variables al contenedor `app`; no se copia a la imagen.
+
+La ruta inicial recibe JSON con `solicitud`, `resena` y, opcionalmente, `producto`
+y `soluciones_autorizadas`. Por ahora devuelve la ruta, una explicación y, cuando
+corresponde, la predicción real y un borrador sin `caso_id`. El registro de casos
+se incorporará en la fase 4.
+
 ## Instalación desde cero
 
 Requisitos: **Python 3.11** y **Node.js 18 o superior**.
 
 ```bash
-git clone https://github.com/NowIose/Proyecto-Topicos-modelo-de-lenguaje-que-clasificador-de-emociones.git
-cd Proyecto-Topicos-modelo-de-lenguaje-que-clasificador-de-emociones
+git clone https://github.com/NowIose/Agente-Atencion-de-Rese-as-base_Critiq_AI.git
+cd Agente-Atencion-de-Rese-as-base_Critiq_AI
 
 # Entorno de Python
 python -m venv .venv

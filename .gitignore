@@ -33,3 +33,9 @@ frontend/dist/
 *.db
 *.sqlite
 *.sqlite3
+  
+# Credenciales locales del agente
+.env
+.env.*
+!.env.example
+  
