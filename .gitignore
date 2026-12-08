@@ -38,4 +38,14 @@ frontend/dist/
 .env
 .env.*
 !.env.example
+
+# Documentación de trabajo local; publicar solo informe y evidencias del agente
+/docs/*
+!/docs/informe_final_agente.md
+!/docs/evidencia_pruebas_agente.md
+!/docs/evidencias/
+!/docs/evidencias/**
+/PLAN_AGENTE_ATENCION_QUEJAS.md
+/Enunciado_Parcial_Final_Agente_IA_Actualizado.pdf
+/CONTRIBUCIONES.md
   

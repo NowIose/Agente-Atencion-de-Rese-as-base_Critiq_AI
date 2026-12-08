@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 
 MODELO_GROQ_PREDETERMINADO = "openai/gpt-oss-120b"
@@ -24,6 +24,9 @@ class ConfiguracionGroq:
     def desde_entorno(cls) -> "ConfiguracionGroq":
         load_dotenv(RUTA_ENV, override=False)
         clave = os.getenv("GROQ_API_KEY", "").strip()
+        if not clave or clave == "PEGA_AQUI_TU_CLAVE":
+            # Una variable vacía o de ejemplo no debe ocultar una clave válida en .env.
+            clave = (dotenv_values(RUTA_ENV).get("GROQ_API_KEY") or "").strip()
         if not clave or clave == "PEGA_AQUI_TU_CLAVE":
             raise ConfiguracionGroqIncompleta(
                 "Falta GROQ_API_KEY. Configúrala en el entorno del backend."
