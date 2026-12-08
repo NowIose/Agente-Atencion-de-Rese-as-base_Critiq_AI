@@ -8,7 +8,7 @@
 
 **Inicio:** el vendedor entrega el texto de la reseña y solicita ayuda para atenderla.
 
-**Fin satisfactorio:** la aplicación registra un caso identificable y el vendedor recibe el sentimiento calculado por CritiqAI, una descripción del problema, una acción sugerida y un borrador. El vendedor aprueba el borrador o pide una corrección. Posteriormente puede marcar la atención como cerrada. Aprobar el borrador no envía un mensaje ni cierra el caso.
+**Fin satisfactorio:** la aplicación registra un caso identificable y el vendedor recibe el sentimiento calculado por CritiqAI, una descripción del problema, una acción sugerida y tres propuestas de respuesta. El vendedor elige una, la aprueba o pide una corrección. Posteriormente puede marcar la atención como cerrada. Aprobar el borrador no envía un mensaje ni cierra el caso.
 
 **Alcance:** reseñas de productos en español. El agente puede sugerir verificaciones, preguntas al cliente y respuestas prudentes. No consulta pedidos, concede reembolsos, promete cambios ni envía mensajes porque esas capacidades y políticas no forman parte del proyecto base.
 
@@ -18,11 +18,12 @@
 |---|---|---|
 | Texto de la reseña | Obligatorio | Determinar si hay una queja y consultar el clasificador. |
 | Nombre o descripción del producto | Opcional | Personalizar la respuesta si está disponible. |
+| Tipo de producto | Opcional | Adaptar las tres propuestas al contexto sin inventar características del producto. |
 | Soluciones autorizadas por el vendedor | Opcional | Sugerir una opción comercial concreta solo cuando se haya proporcionado. |
 | Nombre del cliente, pedido y tono | Opcionales | Personalizar la redacción; no se infieren. |
 | Comentario del vendedor sobre el borrador | Condicional | Corregir el borrador durante la revisión humana. |
 
-**Salida de una queja atendible:** identificador del caso, sentimiento y confianza devueltos por CritiqAI, problema identificado con evidencia en la reseña, siguiente paso sugerido, borrador de respuesta, estado de revisión, estado de atención y registro de ejecución. Los términos clave del clasificador pueden mostrarse como apoyo, pero no prueban por sí solos la causa de la queja.
+**Salida de una queja atendible:** identificador del caso, sentimiento y confianza devueltos por CritiqAI, problema identificado con evidencia en la reseña, siguiente paso sugerido, tres respuestas alternativas, opción elegida, estado de revisión y registro de ejecución. Los términos clave del clasificador pueden mostrarse como apoyo, pero no prueban por sí solos la causa de la queja.
 
 Si faltan datos necesarios para una propuesta concreta, la salida es una pregunta específica. Si la solicitud queda fuera del alcance, la salida explica el límite. Si falla el clasificador, la salida informa del fallo sin presentar una clasificación inventada.
 
@@ -39,9 +40,10 @@ flowchart TD
     F -->|Predicción real| H{LLM: ¿hay una queja concreta?}
     H -->|No| I[Explicar el análisis sin proponer atención de queja]
     H -->|Sí, faltan datos para una acción concreta| D
-    H -->|Sí| J[Proponer acción y redactar borrador]
+    H -->|Sí| J[Proponer acción y tres respuestas]
     J --> N[Registrar caso de atención abierto]
-    N --> K{Human in the loop: revisión del vendedor}
+    N --> S[Vendedor elige una respuesta]
+    S --> K{Human in the loop: revisión del vendedor}
     K -->|Aprueba| L[Marcar borrador como aprobado]
     K -->|Pide corrección| M[Revisar borrador según comentario]
     M --> K
@@ -58,7 +60,8 @@ El **Router** usa el LLM para elegir una ruta durante la ejecución. **Tool use*
 |---|---|---|
 | No hay reseña o el texto no permite identificar el problema | Pedir información | Una pregunta concreta; sin borrador especulativo. |
 | Solicitud ajena a reseñas de productos | Fuera de alcance | Explicación breve del alcance. |
-| Reseña válida con queja concreta | Consultar modelo y registrar atención | Caso abierto con predicción real, problema, acción y borrador pendiente de revisión. |
+| Reseña válida con queja concreta | Consultar modelo y registrar atención | Caso abierto con predicción real, problema, acción y tres respuestas pendientes de selección. |
+| El vendedor elige una respuesta | Selección humana | La opción se convierte en borrador vigente pendiente de revisión. |
 | Reseña válida sin queja concreta | Consultar modelo y explicar | Predicción real y explicación; no se inventa una reclamación. |
 | El modelo no está disponible o falla | Error de herramienta | Aviso claro y registro del error; sin sentimiento supuesto. |
 | El vendedor aprueba | Aprobación humana | Borrador aprobado; caso aún abierto. |
@@ -71,7 +74,7 @@ La predicción **negativa** orienta la atención, pero el LLM debe apoyarse en e
 
 Se crea un **caso de atención** cuando el agente identifica una queja concreta y dispone de una predicción real. El caso conserva un identificador, fecha, reseña, resultado del clasificador, problema identificado, acción sugerida, borrador vigente y decisiones del vendedor. Una solicitud incompleta, fuera del alcance o con fallo de predicción queda en el registro de ejecución, pero no crea un caso de atención normal. Si falla el guardado del caso, la aplicación debe informar que la atención no quedó registrada.
 
-El **borrador** tiene estados `pendiente_revision`, `devuelto_para_correccion` y `aprobado`. La **atención** tiene estados `abierta` y `cerrada`. Son estados distintos: aprobar un texto no demuestra que se haya atendido al cliente. El vendedor decide cuándo cerrar el caso. La aplicación debe permitir consultar los casos y sus cambios de estado.
+El caso comienza en `pendiente_seleccion`. Al elegir una propuesta pasa a `pendiente_revision`; después puede quedar con `correccion_solicitada`, `borrador_aprobado` o `cerrada`. Aprobar un texto no demuestra que se haya atendido al cliente. El vendedor decide cuándo cerrar el caso. La aplicación permite consultar los casos y sus cambios de estado.
 
 Cada ejecución debe registrar la ruta seleccionada, la llamada al clasificador, su resultado o error, las decisiones del LLM y la decisión del vendedor. El registro debe permitir reconstruir una demostración sin guardar credenciales. El historial de predicciones que ya existe en CritiqAI no sustituye el registro de casos; ambos representan información diferente.
 

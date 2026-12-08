@@ -42,6 +42,7 @@ from db.database import (
     obtener_historial,
     registrar_feedback,
 )
+from db.atenciones import inicializar_atenciones
 
 VERSION_API = "1.0.0"
 MAX_BYTES_ARCHIVO = 1_000_000
@@ -56,6 +57,7 @@ async def ciclo_de_vida(app: FastAPI):
     servicio.cargar()
     # Inicializar la tabla SQLite si aún no existe
     inicializar_bd()
+    inicializar_atenciones()
     yield
 
 

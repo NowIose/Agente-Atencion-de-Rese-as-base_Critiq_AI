@@ -44,11 +44,15 @@ La API lo carga y le pasa el texto tal como lo escribe el usuario, así que el
 preprocesamiento en producción es exactamente el del entrenamiento: el backend no
 reimplementa ningún paso.
 
-## Agente de atención de quejas (en construcción)
+## Agente de atención de quejas
 
-El agente reutiliza este clasificador como herramienta. Las fases 1 y 2 ya
-incorporan `clasificar_resena`, el flujo con Groq y `POST /api/agente/atenciones`.
-La interfaz y el registro de casos se añadirán en las fases siguientes.
+El agente reutiliza este clasificador como herramienta. Tiene dos vistas propias:
+`/?vista=agente` para iniciar la atención y `/?vista=casos` para revisar casos.
+El enlace está en la cabecera de CritiqAI. El código de interfaz está en
+`frontend/src/agente/`, la API en `api/agente/`, la lógica en `agente/` y las
+tablas de casos en `db/atenciones.py`.
+Las dos vistas del agente comparten una paleta multicolor y un icono vectorial
+de atención con audífono y micrófono, independientes del estilo de CritiqAI.
 Consulta el [plan de construcción](docs/plan_construccion_agente_atencion_quejas.md).
 
 Instala las dependencias de `requirements.txt`. Entra en la
@@ -74,10 +78,23 @@ La clave debe permanecer en el backend y no subirse al repositorio. En Docker
 Compose, el archivo `.env` de la raíz se usa para pasar `GROQ_API_KEY` y
 `GROQ_MODEL` como variables al contenedor `app`; no se copia a la imagen.
 
-La ruta inicial recibe JSON con `solicitud`, `resena` y, opcionalmente, `producto`
-y `soluciones_autorizadas`. Por ahora devuelve la ruta, una explicación y, cuando
-corresponde, la predicción real y un borrador sin `caso_id`. El registro de casos
-se incorporará en la fase 4.
+`POST /api/agente/atenciones` recibe `solicitud`, `resena` y, opcionalmente,
+`producto`, `tipo_producto` y `soluciones_autorizadas`. Una queja concreta crea
+un caso con tres propuestas de respuesta y devuelve `caso_id`. El vendedor elige
+una mediante `POST /api/agente/atenciones/{caso_id}/seleccionar` con `indice`
+(`0`, `1` o `2`). `GET /api/agente/atenciones` lista los casos; el detalle,
+la corrección, la aprobación y el cierre están bajo `/api/agente/atenciones/{caso_id}`.
+La corrección crea otra versión del borrador elegido. La aprobación permite copiarlo para
+uso manual; solo entonces puede cerrarse la atención. Ninguna acción envía
+mensajes al cliente. Docker Compose monta `./data` para conservar SQLite.
+
+La vista de atención usa `POST /api/agente/atenciones/stream` para recibir eventos
+SSE mientras el agente decide, ejecuta `clasificar_resena`, redacta las propuestas
+y guarda el caso. El endpoint JSON `POST /api/agente/atenciones` sigue disponible.
+Cada propuesta muestra su enfoque, un fragmento literal de la reseña y, cuando
+corresponde, una solución indicada por el vendedor. El backend comprueba que el
+fragmento exista en la reseña y que la solución esté autorizada antes de guardar
+las propuestas; el vendedor sigue revisando el texto final.
 
 ## Instalación desde cero
 

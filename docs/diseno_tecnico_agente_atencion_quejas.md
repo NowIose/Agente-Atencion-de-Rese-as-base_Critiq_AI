@@ -15,11 +15,11 @@ Este documento concreta el [modelamiento funcional](modelamiento_agente_atencion
 La estructura propuesta mantiene una sola aplicación web y un solo backend:
 
 ```text
-frontend/src/          Nueva vista «Atención de quejas» y, al incorporar persistencia, lista de casos
+frontend/src/agente/   Vistas de atención y lista de casos, separadas de CritiqAI
 api/agente/            Rutas y esquemas HTTP propios del agente; se montan en FastAPI existente
 agente/                Orquestador, cliente Groq y reglas de decisión
 agente/herramientas/   Contratos y adaptadores de las herramientas permitidas al LLM
-db/                    Registro de casos, borradores y eventos en una fase posterior
+db/atenciones.py       Casos, propuestas, versiones de borrador y eventos
 api/servicio.py        Servicio actual de predicción, reutilizado sin reentrenar
 ```
 
@@ -39,22 +39,27 @@ La herramienta devuelve los campos reales `sentimiento`, `confianza`, `probabili
 2. Envía a Groq la solicitud, el contexto permitido y la definición de `clasificar_resena`.
 3. El LLM elige una ruta: `pedir_informacion`, `fuera_de_alcance` o llamada a `clasificar_resena`.
 4. Si solicita la herramienta, el backend consulta el servicio real de CritiqAI y devuelve el resultado al LLM.
-5. El LLM decide si hay una queja concreta. Si la hay, entrega `problema`, `evidencia`, `accion_sugerida` y `borrador`. Si no la hay, explica el análisis sin crear caso.
-6. El backend valida esa salida, registra un caso abierto con borrador pendiente de revisión y devuelve el identificador. Si el guardado falla, informa que el caso no quedó registrado.
+5. El LLM decide si hay una queja concreta. Si la hay, entrega `problema`, `evidencia`, `accion_sugerida` y tres propuestas de respuesta adaptadas al tipo de producto indicado. Si no la hay, explica el análisis sin crear caso.
+6. El backend valida esa salida, registra un caso `pendiente_seleccion` y devuelve el identificador. El vendedor elige una propuesta; entonces queda un borrador `pendiente_revision`. Si el guardado falla, informa que el caso no quedó registrado.
+
+Cada propuesta incluye un `hecho_resena` literal y una `solucion_autorizada` opcional. El backend verifica que el hecho esté en el texto original y que la solución, si se indica, coincida con una de las ofrecidas por el vendedor. La interfaz muestra además el producto, su tipo y la predicción real como contexto. Esto informa las bases de la propuesta sin exponer razonamientos internos del LLM.
 
 El backend acota el flujo a **dos llamadas a Groq y una al clasificador** para una solicitud nueva. No continúa un bucle de herramientas. Para corregir un borrador se permite una llamada adicional a Groq por acción humana, sin repetir la predicción salvo que cambie la reseña.
 
 ## 4. Contratos HTTP propuestos
 
-Los nombres de rutas y campos son una propuesta coherente para la implementación; se fijarán al crear los esquemas de la API. Las rutas de consulta, revisión y cierre de casos se incorporan con la fase de persistencia.
+Rutas implementadas:
 
 | Método y ruta | Entrada | Salida |
 |---|---|---|
 | `POST /api/agente/atenciones` | Solicitud, reseña opcional y contexto del vendedor | Ruta elegida y pregunta, explicación o caso creado. |
-| `GET /api/agente/atenciones` | Estado y límite opcionales | Lista resumida de casos. |
+| `POST /api/agente/atenciones/stream` | Misma solicitud | Eventos SSE durante la ejecución y resultado final. |
+| `GET /api/agente/atenciones` | Sin entrada | Lista resumida de casos. |
 | `GET /api/agente/atenciones/{id}` | Identificador | Caso completo y eventos de atención. |
-| `POST /api/agente/atenciones/{id}/revision` | `aprobar` o `corregir`; comentario requerido para corregir | Borrador y estado de revisión actualizados. |
-| `POST /api/agente/atenciones/{id}/cierre` | Confirmación explícita del vendedor | Caso cerrado y fecha de cierre. |
+| `POST /api/agente/atenciones/{id}/seleccionar` | `indice` entre 0 y 2 | Borrador elegido y caso pendiente de revisión. |
+| `POST /api/agente/atenciones/{id}/correcciones` | `comentario` del vendedor | Nueva versión del borrador y caso pendiente de revisión. |
+| `POST /api/agente/atenciones/{id}/aprobar` | Sin entrada | Borrador aprobado para uso manual. |
+| `POST /api/agente/atenciones/{id}/cerrar` | Sin entrada | Caso cerrado y fecha de cierre. |
 
 Ejemplo de entrada al flujo principal:
 
@@ -63,6 +68,7 @@ Ejemplo de entrada al flujo principal:
   "solicitud": "Ayúdame a atender esta queja",
   "resena": "El producto llegó roto y nadie me respondió",
   "producto": "Lámpara de escritorio",
+  "tipo_producto": "Iluminación",
   "soluciones_autorizadas": []
 }
 ```
@@ -71,31 +77,34 @@ Ejemplo de respuesta cuando se crea un caso:
 
 ```json
 {
-  "tipo": "caso_creado",
+  "tipo": "queja_detectada",
   "caso_id": 12,
-  "ruta": "clasificar_y_atender",
+  "ruta": "queja_detectada",
   "prediccion": {"sentimiento": "negativo", "confianza": 0.92},
   "problema": "El producto llegó dañado y el cliente no recibió respuesta",
   "accion_sugerida": "Verificar el pedido y consultar al vendedor qué solución puede ofrecer",
-  "borrador": "Lamentamos que la lámpara haya llegado dañada y que no recibieras respuesta. Revisaremos tu caso para indicarte los siguientes pasos.",
-  "revision": "pendiente_revision",
-  "atencion": "abierta"
+  "propuestas": [
+    {"titulo": "Breve", "enfoque": "Respuesta concisa", "borrador": "Lamentamos que la lámpara llegara dañada. Compártenos tu número de pedido para revisar el caso."},
+    {"titulo": "Empática", "enfoque": "Reconocer la molestia", "borrador": "Sentimos que la lámpara llegara dañada y que no recibieras respuesta. Queremos revisar lo ocurrido; indícanos tu número de pedido."},
+    {"titulo": "Detallada", "enfoque": "Explicar el siguiente paso", "borrador": "Lamentamos el estado de la lámpara y la demora en responder. Si nos facilitas el número de pedido, podremos revisar lo ocurrido e indicarte el siguiente paso."}
+  ],
+  "revision": "pendiente_seleccion"
 }
 ```
 
-Los valores de predicción del ejemplo son ilustrativos; en ejecución siempre deben provenir de CritiqAI. Una respuesta `pedir_informacion`, `fuera_de_alcance` o `sin_queja` incluye `tipo`, `ruta` y un mensaje, sin `caso_id`.
+La respuesta real incluye además `mensaje`, `solicitud_id`, `borrador` de vista previa y `traza`; la predicción completa contiene más campos. Los valores de predicción del ejemplo son ilustrativos; en ejecución siempre deben provenir de CritiqAI. Una respuesta `pedir_informacion`, `fuera_de_alcance` o `sin_queja` incluye `tipo`, `ruta` y un mensaje, sin `caso_id`.
 
 ## 5. Datos persistentes
 
-El historial actual de `predicciones` se mantiene. Cuando se incorpore la persistencia del agente, se añadirán entidades lógicas separadas:
+El historial actual de `predicciones` se mantiene. La persistencia del agente añade entidades lógicas separadas:
 
 | Entidad | Campos mínimos |
 |---|---|
-| Caso de atención | ID, fecha de creación, reseña, contexto facilitado, ID de predicción si existe, sentimiento, confianza, problema, evidencia, acción, estado `abierta` o `cerrada`, fecha de cierre. |
-| Versión de borrador | ID, caso, número de versión, texto, estado `pendiente_revision`, `devuelto_para_correccion` o `aprobado`, fecha. |
+| Caso de atención | ID, fecha, reseña, producto y tipo, soluciones autorizadas, tres propuestas, opción elegida, sentimiento, confianza, problema, evidencia, acción, estado y cierre. |
+| Versión de borrador | ID, caso, número de versión, texto elegido o corregido, comentario y fecha. |
 | Evento de ejecución | ID de solicitud, caso si existe, fecha, ruta, herramienta solicitada, resultado o error, decisión del LLM y decisión humana. |
 
-Una corrección crea una nueva versión y conserva la anterior. La aprobación marca la versión vigente como aprobada; no cierra el caso. El cierre requiere un caso abierto y un borrador aprobado. Una solicitud incompleta, fuera de alcance o fallida solo genera un evento de ejecución, sin caso normal.
+Una corrección crea una nueva versión y conserva la anterior. La aprobación marca el caso con borrador aprobado; no lo cierra. El cierre requiere un borrador aprobado. Una solicitud incompleta, fuera de alcance o fallida solo genera un evento de ejecución, sin caso normal.
 
 ## 6. Validaciones y fallos
 

@@ -4,6 +4,8 @@ import Analizar from "./componentes/Analizar.jsx";
 import Archivo from "./componentes/Archivo.jsx";
 import Historial from "./componentes/Historial.jsx";
 import Modelo from "./componentes/Modelo.jsx";
+import AgenteAtencion from "./agente/AgenteAtencion.jsx";
+import CasosAtencion from "./agente/CasosAtencion.jsx";
 
 const VISTAS = [
   { id: "analizar", nombre: "Analizar una reseña" },
@@ -29,6 +31,9 @@ export default function App() {
     api.estado().then(setEstado).catch((e) => setEstado({ error: e.message }));
   }, []);
 
+  if (vista === "agente") return <AgenteAtencion />;
+  if (vista === "casos") return <CasosAtencion />;
+
   return (
     <div className="app">
       <header className="cabecera">
@@ -37,6 +42,7 @@ export default function App() {
           <span className="marca__lema">¿La reseña es positiva o negativa, y por qué?</span>
         </div>
         <Estado estado={estado} />
+        <a className="cabecera__agente" href="/?vista=agente">Agente de atención de quejas →</a>
       </header>
 
       <nav className="pestanas" aria-label="Secciones">

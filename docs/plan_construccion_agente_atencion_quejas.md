@@ -1,6 +1,6 @@
 # Plan de construcción: agente de atención de quejas
 
-**Estado actual:** fases 1 y 2 implementadas; la **fase 3** es la siguiente. Este archivo es el tablero de avance. Al completar una fase se marca aquí la casilla y se registra el commit correspondiente.
+**Estado actual:** fases 1 a 4 implementadas; la **fase 5** es la siguiente. Este archivo es el tablero de avance.
 
 ## Flujo que debemos conservar
 
@@ -9,8 +9,9 @@ Vendedor → vista React → API del agente → Groq decide ruta
                                       ├─ pedir información / fuera de alcance
                                       └─ solicitar clasificar_resena
                                          → CritiqAI predice → Groq interpreta
-                                         → caso abierto + borrador pendiente
-                                         → vendedor corrige o aprueba
+                                         → caso abierto + tres respuestas propuestas
+                                         → vendedor elige una respuesta
+                                         → vendedor corrige o aprueba el borrador
                                          → vendedor cierra la atención
 ```
 
@@ -23,8 +24,8 @@ La consulta real al clasificador, el registro de la ruta y la revisión humana s
 | 0. Diseño | **Terminado** | Caso de uso, flujo, patrones, arquitectura y contratos documentados. |
 | 1. Base del agente | **Implementada** | Configuración de Groq y herramienta `clasificar_resena` que usa la predicción existente. |
 | 2. Orquestación y API | **Implementada** | Router del LLM, límite de llamadas, salidas validadas y ruta inicial en `api/agente/`. |
-| 3. Vista inicial | **Siguiente** | Formulario de atención y presentación de las rutas y del borrador en el frontend actual. |
-| 4. Casos y revisión | Pendiente | SQLite guarda casos, borradores y eventos; el vendedor consulta, corrige, aprueba y cierra desde la web. |
+| 3. Vista inicial | **Implementada** | Formulario de atención y presentación de las rutas y del borrador en una vista propia. |
+| 4. Casos y revisión | **Implementada** | SQLite guarda casos, borradores y eventos; el vendedor consulta, corrige, aprueba y cierra desde la web. |
 | 5. Evidencia y entrega | Pendiente | Cinco casos reproducibles, informe breve, instrucciones de ejecución y defensa de dos minutos. |
 
 ### Fase 1 — Base del agente
@@ -49,20 +50,23 @@ La consulta real al clasificador, el registro de la ruta y la revisión humana s
 
 ### Fase 3 — Vista inicial
 
-- [ ] Añadir la vista «Atención de quejas» en React y su llamada al endpoint del agente.
-- [ ] Mostrar la ruta tomada, predicción, problema, acción y borrador cuando correspondan.
-- [ ] Mostrar preguntas y errores sin presentar resultados inventados.
+Diseño de elementos y estados: [vista «Atención de quejas»](diseno_vista_atencion_quejas.md).
+
+- [x] Añadir en la cabecera un enlace a la pantalla propia del agente y un enlace de regreso a CritiqAI.
+- [x] Crear la pantalla «Agente de atención de quejas» en React y su llamada al endpoint del agente.
+- [x] Mostrar la ruta tomada, predicción, problema, acción y borrador cuando correspondan.
+- [x] Mostrar preguntas y errores sin presentar resultados inventados.
 
 **Criterio de salida:** el vendedor puede iniciar y observar el flujo desde la aplicación web existente. La lista de casos llegará en la fase 4.
 
 ### Fase 4 — Casos y revisión humana
 
-- [ ] Añadir almacenamiento separado para casos, versiones de borrador y eventos en `db/`.
-- [ ] Crear un caso abierto solo para una queja concreta con predicción real; devolver su ID.
-- [ ] Completar en `api/agente/` las rutas para listar, consultar, revisar y cerrar casos.
-- [ ] Añadir en React la lista de casos y las acciones de corregir, aprobar y cerrar.
-- [ ] Conservar versiones anteriores y decisiones humanas; aprobar no cierra el caso ni envía mensajes.
-- [ ] Mostrar un error si falla el guardado y no afirmar que existe un caso que no se persistió.
+- [x] Añadir almacenamiento separado para casos, versiones de borrador y eventos en `db/`.
+- [x] Crear un caso abierto solo para una queja concreta con predicción real; devolver su ID.
+- [x] Completar en `api/agente/` las rutas para listar, consultar, revisar y cerrar casos.
+- [x] Añadir en React la lista de casos y las acciones de corregir, aprobar y cerrar.
+- [x] Conservar versiones anteriores y decisiones humanas; aprobar no cierra el caso ni envía mensajes.
+- [x] Mostrar un error si falla el guardado y no afirmar que existe un caso que no se persistió.
 
 **Criterio de salida:** un caso creado puede abrirse de nuevo tras reiniciar la aplicación; sus cambios y su estado se conservan. La revisión humana tiene un efecto visible y registrado.
 
@@ -81,7 +85,7 @@ La consulta real al clasificador, el registro de la ruta y la revisión humana s
 - [x] Copiar `agente/` en la imagen del backend.
 - [x] Instalar `groq` y `python-dotenv` desde `requirements.txt`.
 - [x] Excluir `.env` del contexto de Docker y de Git; pasar `GROQ_API_KEY` y `GROQ_MODEL` como variables al contenedor `app`.
-- [ ] Al incorporar SQLite para casos, montar un volumen persistente para el directorio de datos.
+- [x] Al incorporar SQLite para casos, montar un volumen persistente para el directorio de datos.
 - [ ] Decidir si el healthcheck debe informar también el estado del agente sin exponer la clave.
 - [ ] Verificar el flujo completo con `docker compose up --build` cuando existan frontend y persistencia.
 
@@ -89,7 +93,9 @@ La consulta real al clasificador, el registro de la ruta y la revisión humana s
 
 - [Caso de uso y reglas](modelamiento_agente_atencion_quejas.md)
 - [Contratos y arquitectura](diseno_tecnico_agente_atencion_quejas.md)
+- [Diseño de la vista](diseno_vista_atencion_quejas.md)
 - [Plan inicial](../PLAN_AGENTE_ATENCION_QUEJAS.md)
+- [Evidencia de las pruebas reales](evidencia_pruebas_agente.md)
 
 ## Registro de avance
 
@@ -98,3 +104,6 @@ La consulta real al clasificador, el registro de la ruta y la revisión humana s
 | 2026-12-07 | 0 | Caso de uso, flujo y diseño técnico definidos. | Pendiente de registrar |
 | 2026-12-07 | 1 | Cliente de Groq configurable y herramienta conectada al modelo real. | Pendiente de registrar |
 | 2026-12-07 | 2 | Router y Tool use expuestos por `POST /api/agente/atenciones`; comprobación con Groq simulado. | Pendiente de registrar |
+| 2026-12-07 | 3 | Vista propia del agente conectada a la API, con resultado y estados reales. | Pendiente de registrar |
+| 2026-12-07 | 4 | Casos, versiones y eventos persistidos; revisión, aprobación y cierre desde la web. | Pendiente de registrar |
+| 2026-12-07 | 4 | Tres propuestas por tipo de producto y selección humana antes de aprobar. | Pendiente de registrar |

@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Any
+from typing import Any, Callable
 from uuid import uuid4
 
 from groq import GroqError
@@ -16,7 +16,7 @@ from agente.herramientas import (
     clasificar_resena,
     contrato_clasificar_resena,
 )
-from agente.modelos import EventoTraza, RespuestaAtencion, SolicitudAtencion
+from agente.modelos import EventoTraza, PropuestaBorrador, RespuestaAtencion, SolicitudAtencion
 from api.servicio import ServicioModelo
 
 
@@ -39,9 +39,20 @@ Si falta un dato imprescindible para atender la queja, usa
 {"tipo":"pedir_informacion","mensaje":"pregunta concreta"}.
 Si hay queja concreta, usa {"tipo":"queja_detectada","mensaje":"resumen breve",
 "problema":"problema basado en la reseña","evidencia":"fragmento de la reseña",
-"accion_sugerida":"paso prudente para el vendedor","borrador":"respuesta al cliente"}.
+"accion_sugerida":"paso prudente para el vendedor",
+"propuestas":[{"titulo":"nombre breve","enfoque":"qué distingue esta respuesta",
+"hecho_resena":"fragmento literal de la reseña, sin comillas ni puntos suspensivos",
+"solucion_autorizada":null,"borrador":"respuesta al cliente"}, ...]}.
+Genera exactamente 3 propuestas distintas y útiles para el tipo de producto indicado.
+Si no se indicó tipo, usa solo la reseña y el nombre del producto como contexto.
+Varía el tono o el nivel de detalle; ofrece soluciones distintas solo si el vendedor
+las autorizó. En cada opción, hecho_resena debe ser un fragmento literal no vacío
+del texto original. Si una opción utiliza una solución del vendedor, copia el texto
+exacto de esa solución en solucion_autorizada; si no, usa null. No supongas
+características del producto por su categoría.
 La clasificación no prueba por sí sola que haya una queja. No inventes políticas,
-promesas, pedidos ni reembolsos. El borrador quedará pendiente de revisión humana."""
+promesas, pedidos ni reembolsos. Las propuestas quedarán pendientes de selección
+y revisión humana."""
 
 
 class FalloAgente(RuntimeError):
@@ -54,10 +65,13 @@ class FalloAgente(RuntimeError):
 
 
 class OrquestadorAtencion:
-    def __init__(self, servicio: ServicioModelo, cliente: Any = None, configuracion: ConfiguracionGroq | None = None):
+    def __init__(self, servicio: ServicioModelo, cliente: Any = None,
+                 configuracion: ConfiguracionGroq | None = None,
+                 on_evento: Callable[[EventoTraza], None] | None = None):
         self.servicio = servicio
         self.cliente = cliente
         self.configuracion = configuracion
+        self.on_evento = on_evento
 
     def atender(self, solicitud: SolicitudAtencion) -> RespuestaAtencion:
         solicitud_id = str(uuid4())
@@ -67,6 +81,8 @@ class OrquestadorAtencion:
             evento = EventoTraza(paso=paso, datos=datos)
             traza.append(evento)
             logger.info("%s", json.dumps({"solicitud_id": solicitud_id, **evento.model_dump()}, ensure_ascii=False))
+            if self.on_evento:
+                self.on_evento(evento)
 
         def fallar(codigo: str, mensaje: str, estado: int) -> None:
             registrar("error", codigo=codigo, mensaje=mensaje)
@@ -82,6 +98,7 @@ class OrquestadorAtencion:
             {"role": "system", "content": SISTEMA},
             {"role": "user", "content": json.dumps(solicitud.model_dump(), ensure_ascii=False)},
         ]
+        registrar("analisis_iniciado")
         try:
             primera = cliente.chat.completions.create(
                 model=config.modelo, messages=mensajes,
@@ -143,11 +160,12 @@ class OrquestadorAtencion:
         mensajes.append(mensaje)
         mensajes.append({"role": "tool", "tool_call_id": llamada.id, "name": "clasificar_resena", "content": json.dumps(prediccion, ensure_ascii=False)})
         mensajes.append({"role": "system", "content": SISTEMA_FINAL})
+        registrar("redaccion_iniciada")
         try:
             segunda = cliente.chat.completions.create(
                 model=config.modelo, messages=mensajes,
                 response_format={"type": "json_object"},
-                temperature=0, max_completion_tokens=1200,
+                temperature=0, max_completion_tokens=2400,
             )
         except GroqError:
             fallar("groq_no_disponible", "No se pudo completar la respuesta del agente.", 503)
@@ -160,14 +178,43 @@ class OrquestadorAtencion:
         texto = decision.get("mensaje")
         if not isinstance(texto, str) or not texto.strip():
             fallar("respuesta_llm_invalida", "El modelo no formuló una respuesta válida.", 502)
-        campos = ("problema", "evidencia", "accion_sugerida", "borrador")
+        campos = ("problema", "evidencia", "accion_sugerida")
         if tipo == "queja_detectada" and any(not isinstance(decision.get(c), str) or not decision[c].strip() for c in campos):
             fallar("respuesta_llm_invalida", "La propuesta de atención está incompleta.", 502)
+        propuestas = []
+        if tipo == "queja_detectada":
+            try:
+                opciones = decision["propuestas"]
+                if not isinstance(opciones, list) or len(opciones) != 3:
+                    raise ValueError("Se requieren tres propuestas.")
+                propuestas = [PropuestaBorrador.model_validate(opcion) for opcion in opciones]
+                if len({opcion.borrador.casefold() for opcion in propuestas}) != 3:
+                    raise ValueError("Las propuestas deben ser distintas.")
+                resena_normalizada = " ".join((solicitud.resena or "").casefold().split())
+                soluciones_validas = {solucion.casefold() for solucion in solicitud.soluciones_autorizadas}
+                for opcion in propuestas:
+                    hecho = " ".join((opcion.hecho_resena or "").casefold().split())
+                    if not hecho or hecho not in resena_normalizada:
+                        raise ValueError("El hecho citado no está en la reseña original.")
+                    if opcion.solucion_autorizada and opcion.solucion_autorizada.casefold() not in soluciones_validas:
+                        raise ValueError("La solución citada no fue autorizada.")
+            except (KeyError, ValueError, ValidationError, TypeError):
+                fallar("respuesta_llm_invalida", "El modelo no devolvió tres respuestas válidas y basadas en la reseña.", 502)
         registrar("ruta_final", tipo=tipo)
+        if tipo == "queja_detectada":
+            registrar(
+                "propuesta_generada",
+                problema=decision["problema"].strip(),
+                evidencia=decision["evidencia"].strip(),
+                accion_sugerida=decision["accion_sugerida"].strip(),
+                opciones=len(propuestas),
+            )
         try:
             return RespuestaAtencion(
                 tipo=tipo, ruta=tipo, mensaje=texto.strip(), solicitud_id=solicitud_id,
-                prediccion=prediccion, revision="pendiente_revision" if tipo == "queja_detectada" else None,
+                prediccion=prediccion, revision="pendiente_seleccion" if tipo == "queja_detectada" else None,
+                borrador=propuestas[0].borrador if propuestas else None,
+                propuestas=propuestas,
                 **{c: decision[c].strip() for c in campos if tipo == "queja_detectada"},
                 traza=traza,
             )
