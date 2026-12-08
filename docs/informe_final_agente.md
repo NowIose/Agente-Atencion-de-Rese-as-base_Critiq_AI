@@ -1,6 +1,6 @@
 # Informe breve: agente de atención de quejas
 
-**Autor:** completar con el nombre del estudiante.
+**Autor:** JOSÉ DAINER CACERES VALENCIA 223041912
 
 **Proyecto base:** CritiqAI, clasificador de sentimiento de reseñas de productos en español.
 
